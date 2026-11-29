@@ -80,129 +80,258 @@ function factorize(n) {
   return f;
 }
 
-// ---------- 1. prime grid ----------
-// Drawn on a <canvas>: thousands of cells as SVG elements made every slider step rebuild
-// up to 10,000 DOM nodes (~600 ms per step). A canvas handles 100,000 cells easily.
+// ---------- 1. Ulam spiral ----------
+// Numbers are written in a square spiral: 1 in the middle, then 2, 3, 4… winding outward.
+// Drawn on a <canvas> (SVG would mean up to a million DOM nodes). Every square is painted once into an
+// offscreen canvas; hovering only restores the area under the previous outline.
 const gridInput = document.querySelector("#gridn");
-const gridCanvas = d3.select("#grid").append("canvas").style("display", "block").node();
+const perInput = document.querySelector("#perSquare");
+// "Numbers per square" choices. At 1 every square is one number (prime or not). Above 1, each square stands for a
+// block of consecutive numbers along the spiral and is shaded by the share of that block that is prime.
+const PER_SQUARE = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+const gridCanvas = d3.select("#grid").append("canvas").node();
 const gctx = gridCanvas.getContext("2d");
 const baseCanvas = document.createElement("canvas");
 const bctx = baseCanvas.getContext("2d");
-const grid = { N: 0, cols: 0, cell: 0, hover: null };
+const grid = { N: 0, hover: null };
+const SPIRAL_MAX_PX = 640;   // the spiral is square; cap its width so it fits on screen
 const cssVar = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
-function layoutGrid() {
-  const width = document.querySelector("#grid").clientWidth;
-  const N = gridN();
-  // Columns are always a multiple of 10 and grow with the range, so cells shrink instead of the grid getting very tall.
-  const base = width < 520 ? 10 : 30;
-  const cols = Math.max(base, Math.round((base * Math.sqrt(N / 300)) / 10) * 10);
-  const cell = width / cols;
-  const height = Math.ceil(N / cols) * cell;
-  const dpr = window.devicePixelRatio || 1;
-  for (const cv of [gridCanvas, baseCanvas]) {
-    cv.width = Math.round(width * dpr);
-    cv.height = Math.round(height * dpr);
-  }
-  gridCanvas.style.width = width + "px";
-  gridCanvas.style.height = height + "px";
-  Object.assign(grid, { N, cols, cell, width, height, dpr });
-
-  let primeCount = 0;
-  for (let n = 2; n <= N; n++) if (isPrime(n)) primeCount++;
-  d3.select("#gridn-out").text(fmt(N));
-  d3.select("#grid-readout").html(
-    `<b>${fmt(primeCount)}</b> of the numbers from 1 to ${fmt(N)} are prime (<b>${d3.format(".1%")(primeCount / N)}</b>).`);
-}
-
-// Slider is logarithmic (100 to 100,000); round to two significant figures so the numbers read cleanly.
+// Slider is logarithmic (100 to 1,000,000); round to two significant figures so the numbers read cleanly.
 function gridN() {
   const raw = Math.pow(10, +gridInput.value);
   const p = Math.pow(10, Math.floor(Math.log10(raw)) - 1);
   return Math.round(raw / p) * p;
 }
 
-const cellXY = n => [((n - 1) % grid.cols) * grid.cell, Math.floor((n - 1) / grid.cols) * grid.cell];
+// Walk the spiral one step at a time: right 1, up 1, left 2, down 2, right 3, up 3, …
+// (y grows downward on screen). Cheaper than computing each position from scratch.
+const SPIRAL_DIRS = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+let spiralBuf = null;
+const pixelCanvas = document.createElement("canvas");   // one-pixel-per-square image, reused between draws
 
-// Draw every cell once into an offscreen canvas; hovering only copies it and adds an outline.
+function layoutGrid() {
+  const width = Math.min(document.querySelector("#grid").clientWidth, SPIRAL_MAX_PX);
+  const N = gridN();
+  const B = PER_SQUARE[+perInput.value];
+  const U = Math.ceil(N / B);                     // number of squares
+  const K = Math.ceil((Math.sqrt(U) - 1) / 2);   // outermost ring
+  const side = 2 * K + 1;                         // squares per side
+  const cell = width / side;
+  const dpr = window.devicePixelRatio || 1;
+  // Setting a canvas's width reallocates it even when the value is unchanged, so only do it on a real resize.
+  const devPx = Math.round(width * dpr);
+  for (const cv of [gridCanvas, baseCanvas]) if (cv.width !== devPx) cv.width = cv.height = devPx;
+  gridCanvas.style.width = gridCanvas.style.height = width + "px";
+
+  // Which square (1..U) sits at each spot (0 = empty); used for drawing and for hover. With 1 number per square,
+  // square k is simply the number k. One buffer sized for the largest spiral is reused between redraws.
+  if (!spiralBuf || spiralBuf.length < side * side) spiralBuf = new Int32Array(side * side);
+  const at = spiralBuf.subarray(0, side * side);
+  at.fill(0);
+  let x = 0, y = 0, dir = 0, run = 1, left = 1, turns = 0;
+  for (let k = 1; k <= U; k++) {
+    at[(y + K) * side + (x + K)] = k;
+    x += SPIRAL_DIRS[dir][0]; y += SPIRAL_DIRS[dir][1];
+    if (--left === 0) {                       // end of a straight run: turn, and every 2 turns the run gets longer
+      dir = (dir + 1) % 4;
+      if (++turns % 2 === 0) run++;
+      left = run;
+    }
+  }
+
+  // Count primes overall and, when squares hold blocks, per square.
+  let primeCount = 0;
+  const counts = B > 1 ? new Uint16Array(U + 1) : null;
+  for (let n = 2; n <= N; n++) if (!composite[n]) { primeCount++; if (counts) counts[Math.ceil(n / B)]++; }
+  const blockSize = k => Math.min(B, N - (k - 1) * B);
+  // Shade range = 2nd to 98th percentile of the squares' prime shares. Using the full range would let the
+  // first square (1 to B, unusually rich in primes) wash every other square into the same shade.
+  let lo = 0, hi = 1;
+  if (counts) {
+    const fr = Float64Array.from({ length: U }, (_, i) => counts[i + 1] / blockSize(i + 1)).sort();
+    lo = d3.quantileSorted(fr, 0.02); hi = d3.quantileSorted(fr, 0.98);
+    if (hi - lo < 1e-9) { lo = 0; hi = Math.max(fr[fr.length - 1], 1e-9); }
+  }
+  Object.assign(grid, { N, B, U, K, side, cell, width, dpr, at, counts, blockSize, lo, hi, hover: null, outline: null });
+
+  d3.select("#gridn-out").text(fmt(N));
+  d3.select("#per-out").text(fmt(B));
+  d3.select("#grid-readout").html(
+    `<b>${fmt(primeCount)}</b> of the numbers from 1 to ${fmt(N)} are prime (<b>${d3.format(".1%")(primeCount / N)}</b>).`);
+  d3.select("#legend-numbers").attr("hidden", B > 1 ? "" : null);
+  d3.select("#legend-density").attr("hidden", B > 1 ? null : "");
+  if (B > 1) drawDensityKey();
+}
+
+// Sequential blue ramp from faint (few primes) to strong (many); light/dark steps come from CSS.
+// Pre-computed into 64 bins so no color math happens per square.
+function densityColors() {
+  const interp = d3.interpolateRgbBasis([0, 1, 2, 3, 4].map(i => cssVar(`--seq-${i}`)));
+  return d3.range(64).map(i => interp(i / 63));
+}
+const densityBin = k => {
+  const t = (grid.counts[k] / grid.blockSize(k) - grid.lo) / (grid.hi - grid.lo);
+  return Math.round(Math.max(0, Math.min(1, t)) * 63);
+};
+
+function drawDensityKey() {
+  const svg = d3.select("#density-key");
+  svg.selectAll("*").remove();
+  const colors = densityColors();
+  const x = d3.scaleLinear().domain([grid.lo, grid.hi]).range([20, 216]);   // inset so the ≤ / ≥ end labels fit
+  const grad = svg.append("defs").append("linearGradient").attr("id", "density-grad");
+  colors.forEach((c, i) => grad.append("stop").attr("offset", i / 63).attr("stop-color", c));
+  svg.append("rect").attr("x", 20).attr("y", 2).attr("width", 196).attr("height", 10).attr("rx", 2).attr("fill", "url(#density-grad)");
+  // Squares outside the range take the end color, so the end labels read "≤" and "≥" (no "≤" when the low end is 0%).
+  const pct = d3.format(grid.hi - grid.lo < 0.1 ? ".1%" : ".0%");
+  svg.append("g").attr("class", "axis").attr("transform", "translate(0,12)")
+    .call(d3.axisBottom(x).tickValues([grid.lo, (grid.lo + grid.hi) / 2, grid.hi]).tickSize(3)
+      .tickFormat((v, i) => (i === 0 && grid.lo > 0 ? "≤" : i === 2 ? "≥" : "") + pct(v)))
+    .call(g => g.select(".domain").remove());
+}
+
 function renderGridBase() {
-  const { N, cols, cell, width, height, dpr } = grid;
+  const { N, side, cell, width, dpr, at } = grid;
   const c = { prime: cssVar("--series-1"), composite: cssVar("--neutral-fill"), axis: cssVar("--axis"), muted: cssVar("--text-muted") };
-  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  bctx.clearRect(0, 0, width, height);
+  bctx.setTransform(1, 0, 0, 1, 0, 0);
+  bctx.clearRect(0, 0, baseCanvas.width, baseCanvas.height);
 
-  if (cell < 4) {
-    // Tiny cells: no gaps or rounding. Paint the composite background in two blocks, then only the primes on top.
-    const fullRows = Math.floor(N / cols), rem = N % cols;
-    bctx.fillStyle = c.composite;
-    bctx.fillRect(0, 0, width, fullRows * cell);
-    if (rem) bctx.fillRect(0, fullRows * cell, rem * cell, cell);
-    bctx.fillStyle = c.prime;
-    for (let n = 2; n <= N; n++) if (isPrime(n)) { const [x, y] = cellXY(n); bctx.fillRect(x, y, cell, cell); }
+  if (grid.B > 1) {   // shaded view: each square colored by the share of its block that is prime
+    const colors = densityColors();
+    if (cell < 4) {
+      const img = new ImageData(side, side);
+      const px = new Uint32Array(img.data.buffer);
+      const packed = colors.map(hex => { const q = d3.rgb(hex); return (255 << 24) | (q.b << 16) | (q.g << 8) | q.r; });
+      for (let i = 0; i < at.length; i++) if (at[i]) px[i] = packed[densityBin(at[i])];
+      if (pixelCanvas.width !== side) pixelCanvas.width = pixelCanvas.height = side;
+      pixelCanvas.getContext("2d").putImageData(img, 0, 0);
+      bctx.imageSmoothingEnabled = false;
+      bctx.drawImage(pixelCanvas, 0, 0, baseCanvas.width, baseCanvas.height);
+      return;
+    }
+    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const gap = cell < 10 ? 0.5 : 1, r = Math.min(4, cell * 0.2), s = cell - 2 * gap;
+    const paths = colors.map(() => new Path2D());   // one path per shade: at most 64 fill() calls
+    for (let i = 0; i < at.length; i++) {
+      if (at[i]) paths[densityBin(at[i])].roundRect((i % side) * cell + gap, Math.floor(i / side) * cell + gap, s, s, r);
+    }
+    paths.forEach((p, b) => { bctx.fillStyle = colors[b]; bctx.fill(p); });
     return;
   }
 
+  if (cell < 4) {
+    // Small squares: write one pixel per square into an image, then scale it up with no smoothing.
+    const img = new ImageData(side, side);
+    const px = new Uint32Array(img.data.buffer);   // one 32-bit write per square
+    const pack = hex => { const q = d3.rgb(hex); return (255 << 24) | (q.b << 16) | (q.g << 8) | q.r; };  // little-endian RGBA
+    const P = pack(c.prime), C = pack(c.composite);
+    for (let i = 0; i < at.length; i++) {
+      const n = at[i];
+      if (n) px[i] = n > 1 && !composite[n] ? P : C;
+    }
+    if (pixelCanvas.width !== side) pixelCanvas.width = pixelCanvas.height = side;
+    pixelCanvas.getContext("2d").putImageData(img, 0, 0);
+    bctx.imageSmoothingEnabled = false;
+    bctx.drawImage(pixelCanvas, 0, 0, baseCanvas.width, baseCanvas.height);
+    return;
+  }
+
+  bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const gap = cell < 10 ? 0.5 : 1;          // half of the 2px (or 1px) surface gap on each side
   const r = Math.min(4, cell * 0.2);
   const s = cell - 2 * gap;
   const labels = cell >= 10 + String(N).length * 5;
+  // Batch the squares into one path per color: two fill() calls instead of one per square.
+  const primes = new Path2D(), comps = new Path2D();
+  for (let i = 0; i < at.length; i++) {
+    const n = at[i];
+    if (n < 2) continue;   // 0 = empty; 1 gets its own outline below
+    (isPrime(n) ? primes : comps).roundRect((i % side) * cell + gap, Math.floor(i / side) * cell + gap, s, s, r);
+  }
+  bctx.fillStyle = c.composite; bctx.fill(comps);
+  bctx.fillStyle = c.prime; bctx.fill(primes);
+  const one = at.indexOf(1);
+  bctx.beginPath();
+  bctx.roundRect((one % side) * cell + gap, Math.floor(one / side) * cell + gap, s, s, r);
+  bctx.strokeStyle = c.axis; bctx.lineWidth = 1; bctx.stroke();
+
+  if (!labels) return;
   const family = getComputedStyle(document.body).fontFamily;
   bctx.textAlign = "center";
   bctx.textBaseline = "middle";
-  for (let n = 1; n <= N; n++) {
-    let [x, y] = cellXY(n); x += gap; y += gap;
-    const prime = isPrime(n);
-    bctx.beginPath();
-    bctx.roundRect(x, y, s, s, r);
-    if (n === 1) { bctx.strokeStyle = c.axis; bctx.lineWidth = 1; bctx.stroke(); }
-    else { bctx.fillStyle = prime ? c.prime : c.composite; bctx.fill(); }
-    if (labels) {
-      bctx.fillStyle = prime ? "#fff" : c.muted;
-      bctx.font = `${prime ? 600 : 400} 10px ${family}`;
-      bctx.fillText(n, x + s / 2, y + s / 2 + 0.5);
+  // Two passes (composites, then primes) so the font and color are set twice, not once per square.
+  for (const prime of [false, true]) {
+    bctx.fillStyle = prime ? "#fff" : c.muted;
+    bctx.font = `${prime ? 600 : 400} 10px ${family}`;
+    for (let i = 0; i < at.length; i++) {
+      const n = at[i];
+      if (!n || isPrime(n) !== prime) continue;
+      bctx.fillText(n, (i % side) * cell + cell / 2, Math.floor(i / side) * cell + cell / 2 + 0.5);
     }
   }
 }
 
-function paintGrid() {
-  const { cell, dpr, hover } = grid;
+// full = true copies the whole offscreen spiral; otherwise only the area under the previous outline is restored.
+function paintGrid(full = true) {
+  const { cell, dpr, hover, side } = grid;
   gctx.setTransform(1, 0, 0, 1, 0, 0);
-  gctx.clearRect(0, 0, gridCanvas.width, gridCanvas.height);
-  gctx.drawImage(baseCanvas, 0, 0);
-  if (!hover) return;
+  const last = grid.outline;
+  if (full || !last) {
+    gctx.clearRect(0, 0, gridCanvas.width, gridCanvas.height);
+    gctx.drawImage(baseCanvas, 0, 0);
+  } else {
+    gctx.clearRect(last.x, last.y, last.w, last.h);
+    gctx.drawImage(baseCanvas, last.x, last.y, last.w, last.h, last.x, last.y, last.w, last.h);
+  }
+  grid.outline = null;
+  if (hover == null) return;
   gctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // Outline the hovered cell; on tiny cells draw a ring at least 8px wide so it stays visible.
-  const [x, y] = cellXY(hover);
+  // Outline the hovered square; on tiny squares draw a ring at least 8px wide so it stays visible.
+  const x = (hover % side) * cell, y = Math.floor(hover / side) * cell;
   const size = Math.max(cell, 8), off = (size - cell) / 2;
   gctx.beginPath();
   gctx.roundRect(x - off + 1, y - off + 1, size - 2, size - 2, Math.min(4, size * 0.2));
   gctx.strokeStyle = cssVar("--text-primary"); gctx.lineWidth = 2; gctx.stroke();
+  const x0 = Math.max(0, Math.floor((x - off - 2) * dpr)), y0 = Math.max(0, Math.floor((y - off - 2) * dpr));
+  grid.outline = {
+    x: x0, y: y0,
+    w: Math.min(gridCanvas.width - x0, Math.ceil((size + 4) * dpr) + 1),
+    h: Math.min(gridCanvas.height - y0, Math.ceil((size + 4) * dpr) + 1),
+  };
 }
 
 function drawGrid() { layoutGrid(); renderGridBase(); paintGrid(); }
 
 // Coalesce slider input to one redraw per animation frame
 let gridRaf = 0;
-gridInput.addEventListener("input", () => {
+for (const input of [gridInput, perInput]) input.addEventListener("input", () => {
   cancelAnimationFrame(gridRaf);
   gridRaf = requestAnimationFrame(drawGrid);
 });
 
 gridCanvas.addEventListener("mousemove", event => {
-  const { cols, cell, N } = grid;
-  const col = Math.floor(event.offsetX / cell), rowI = Math.floor(event.offsetY / cell);
-  const n = rowI * cols + col + 1;
-  if (col < 0 || col >= cols || n < 1 || n > N) { grid.hover = null; paintGrid(); hideTip(); return; }
-  if (n !== grid.hover) { grid.hover = n; paintGrid(); }
+  const { side, cell, at } = grid;
+  const col = Math.floor(event.offsetX / cell), row = Math.floor(event.offsetY / cell);
+  const i = row * side + col;
+  const n = col >= 0 && col < side && row >= 0 && row < side ? at[i] : 0;
+  if (!n) { if (grid.hover != null) { grid.hover = null; paintGrid(false); } hideTip(); return; }
+  if (i !== grid.hover) { grid.hover = i; paintGrid(false); }
+  if (grid.B > 1) {
+    const from = (n - 1) * grid.B + 1, size = grid.blockSize(n), to = from + size - 1, k = grid.counts[n];
+    showTip(event, `<div class="tt-title">${fmt(from)} to ${fmt(to)}</div>` +
+      `<b>${fmt(k)}</b> of these ${fmt(size)} numbers ${k === 1 ? "is" : "are"} prime (${d3.format(".1%")(k / size)}).`);
+    return;
+  }
   let body;
-  if (n === 1) body = "1 is neither prime nor composite. It is the building block of nothing.";
-  else if (isPrime(n)) body = `<b>${n} is prime.</b> Only 1 × ${n}.`;
-  else body = `${n} = ${factorize(n).join(" × ")}`;
-  showTip(event, `<div class="tt-title">${n}</div>${body}`);
+  if (n === 1) body = "The spiral starts here. 1 is neither prime nor composite.";
+  else if (isPrime(n)) body = `<b>${fmt(n)} is prime.</b> Only 1 × ${fmt(n)}.`;
+  else body = `${fmt(n)} = ${factorize(n).map(fmt).join(" × ")}`;
+  showTip(event, `<div class="tt-title">${fmt(n)}</div>${body}`);
 });
-gridCanvas.addEventListener("mouseleave", () => { grid.hover = null; paintGrid(); hideTip(); });
+gridCanvas.addEventListener("mouseleave", () => { grid.hover = null; paintGrid(false); hideTip(); });
 // Canvas colors don't follow CSS automatically, so repaint when the OS theme flips
-window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { renderGridBase(); paintGrid(); });
+window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawGrid);
 
 // ---------- 2. counting staircase ----------
 const xmaxInput = document.querySelector("#xmax");
@@ -214,10 +343,10 @@ function drawCount() {
   const S = Math.min(1200, xmax - 1);
   const xs = Array.from(new Set(d3.range(S + 1).map(i => Math.floor(2 + (xmax - 2) * i / S))));
   const pis = piAt(xs);
-  const data = xs.map((x, i) => ({ x, pi: pis[i], est: x / Math.log(x), li: li(x) }));
+  const data = xs.map((x, i) => ({ x, pi: pis[i], li: li(x) }));
 
   const x = d3.scaleLinear().domain([0, xmax]).range([0, w]);
-  const y = d3.scaleLinear().domain([0, d3.max(data, d => Math.max(d.pi, d.li, d.est)) * 1.05]).range([h, 0]).nice();
+  const y = d3.scaleLinear().domain([0, d3.max(data, d => Math.max(d.pi, d.li)) * 1.05]).range([h, 0]).nice();
 
   g.append("g").attr("class", "axis grid").call(d3.axisLeft(y).ticks(5).tickSize(-w).tickFormat(""));
   g.append("g").attr("class", "axis").attr("transform", `translate(0,${h})`).call(d3.axisBottom(x).ticks(6).tickFormat(fmtTick));
@@ -226,14 +355,13 @@ function drawCount() {
   axisTitle(g, "how many primes", -h / 2, -48, "middle", true);
 
   const line = key => d3.line().x(d => x(d.x)).y(d => y(d[key]));
-  g.append("path").datum(data).attr("class", "l-s2").attr("d", line("est"));
   g.append("path").datum(data).attr("class", "l-s3").attr("d", line("li"));
   g.append("path").datum(data).attr("class", "l-s1").attr("d", line("pi").curve(d3.curveStepAfter));
 
   // direct labels at the right edge, nudged apart
   const last = data[data.length - 1];
   const labels = [
-    { t: "Li(x)", v: last.li }, { t: "π(x)", v: last.pi }, { t: "x / ln x", v: last.est },
+    { t: "Li(x)", v: last.li }, { t: "π(x)", v: last.pi },
   ].map(d => ({ ...d, y: y(d.v) })).sort((a, b) => a.y - b.y);
   for (let i = 1; i < labels.length; i++) if (labels[i].y - labels[i - 1].y < 14) labels[i].y = labels[i - 1].y + 14;
   g.selectAll(".direct-label").data(labels).join("text").attr("class", "direct-label")
@@ -241,18 +369,17 @@ function drawCount() {
 
   // crosshair
   const cross = g.append("line").attr("class", "cross-v").attr("y1", 0).attr("y2", h).style("opacity", 0);
-  const dots = g.selectAll(".hover-dot").data(["series-1", "series-3", "series-2"]).join("circle")
+  const dots = g.selectAll(".hover-dot").data(["series-1", "series-3"]).join("circle")
     .attr("class", "hover-dot").attr("r", 4.5).style("fill", c => `var(--${c})`).style("opacity", 0);
   const bis = d3.bisector(d => d.x).center;
   g.append("rect").attr("width", w).attr("height", h).attr("fill", "transparent")
     .on("mousemove", event => {
       const d = data[bis(data, x.invert(d3.pointer(event)[0]))];
       cross.attr("x1", x(d.x)).attr("x2", x(d.x)).style("opacity", 1);
-      dots.attr("cx", x(d.x)).attr("cy", (c, i) => y([d.pi, d.li, d.est][i])).style("opacity", 1);
+      dots.attr("cx", x(d.x)).attr("cy", (c, i) => y([d.pi, d.li][i])).style("opacity", 1);
       showTip(event, `<div class="tt-title">Up to ${fmt(d.x)}</div>` +
         row("series-1", "Actual primes", fmt(d.pi)) +
-        row("series-3", "Li(x)", fmt(Math.round(d.li))) +
-        row("series-2", "x ÷ ln x", fmt(Math.round(d.est))));
+        row("series-3", "Li(x)", fmt(Math.round(d.li))));
     })
     .on("mouseleave", () => { cross.style("opacity", 0); dots.style("opacity", 0); hideTip(); });
 }
@@ -264,11 +391,11 @@ function buildTable() {
   const pct = (a, b) => (a > b ? "+" : "") + d3.format(".2f")((a - b) / b * 100) + "%";
   const t = d3.select("#count-table");
   t.append("thead").append("tr").selectAll("th")
-    .data(["x", "Actual π(x)", "x ÷ ln x", "off by", "Li(x)", "off by"]).join("th").text(d => d);
+    .data(["x", "Actual π(x)", "Li(x)", "off by"]).join("th").text(d => d);
   t.append("tbody").selectAll("tr").data(xs).join("tr").selectAll("td")
     .data((x, i) => {
-      const e = x / Math.log(x), l = li(x), p = pis[i];
-      return [fmt(x), fmt(p), fmt(Math.round(e)), pct(e, p), fmt(Math.round(l)), pct(l, p)];
+      const l = li(x), p = pis[i];
+      return [fmt(x), fmt(p), fmt(Math.round(l)), pct(l, p)];
     }).join("td").text(d => d);
 }
 
