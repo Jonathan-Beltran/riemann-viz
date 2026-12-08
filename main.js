@@ -42,23 +42,24 @@ function axisTitle(g, text, x, y, anchor = "middle", rotate = false) {
     .text(text);
 }
 
-// ---------- number theory ----------
-const MAXN = 1e7;
-const composite = new Uint8Array(MAXN + 1);
-composite[0] = composite[1] = 1;
-for (let i = 2; i * i <= MAXN; i++) if (!composite[i]) for (let j = i * i; j <= MAXN; j += i) composite[j] = 1;
-const isPrime = n => n >= 2 && !composite[n];
+// ---------- published prime dataset ----------
+// primes.js contains a filtered copy of Prime Pages' first-million list.
+// No prime-generation algorithm runs in the browser.
+if (typeof PRIMES === 'undefined' || !Array.isArray(PRIMES)) {
+  throw new Error('Published prime data is missing. Load primes.js before main.js.');
+}
+const primes = PRIMES;
+const MAXN = 10_000_000;
+const primeFlags = new Uint8Array(MAXN + 1);
+for (const prime of primes) primeFlags[prime] = 1;
+const isPrime = n => Number.isInteger(n) && n >= 2 && n <= MAXN && primeFlags[n] === 1;
 
-// π at each x of an ascending list of integers, in one pass
+// π(x) counts published prime values at or below x using binary search.
 function piAt(xs) {
-  const out = new Array(xs.length);
-  let c = 0, n = 1;
-  for (let k = 0; k < xs.length; k++) {
-    const x = Math.floor(xs[k]);
-    while (n < x) { n++; if (!composite[n]) c++; }
-    out[k] = c;
-  }
-  return out;
+  return xs.map(x => {
+    if (!Number.isFinite(x) || x > MAXN) throw new RangeError('Prime count is outside the published dataset range.');
+    return d3.bisectRight(primes, Math.floor(x));
+  });
 }
 
 // logarithmic integral li(x) via Ramanujan's series
@@ -74,10 +75,13 @@ function li(x) {
 }
 
 function factorize(n) {
-  const f = [];
-  for (let p = 2; p * p <= n; p++) while (n % p === 0) { f.push(p); n /= p; }
-  if (n > 1) f.push(n);
-  return f;
+  const factors = [];
+  for (const prime of primes) {
+    if (prime * prime > n) break;
+    while (n % prime === 0) { factors.push(prime); n /= prime; }
+  }
+  if (n > 1) factors.push(n);
+  return factors;
 }
 
 // ---------- 1. Ulam spiral ----------
@@ -530,10 +534,13 @@ const musicXs = d3.range(0, 1001).map(i => XM[0] + (XM[1] - XM[0]) * i / 1000);
 // Chebyshev ψ(x): add ln p at every prime power p^k ≤ x
 const psiSteps = (() => {
   const steps = [];
-  for (let n = 2; n <= XM[1]; n++) {
-    const f = factorize(n);
-    if (f.every(p => p === f[0])) steps.push({ x: n, jump: Math.log(f[0]), prime: f.length === 1 });
+  for (const prime of primes) {
+    if (prime > XM[1]) break;
+    for (let power = prime; power <= XM[1]; power *= prime) {
+      steps.push({ x: power, jump: Math.log(prime), prime: power === prime });
+    }
   }
+  steps.sort((a, b) => a.x - b.x);
   let s = 0;
   const pts = [{ x: XM[0] - 1e-9, y: 0 }];
   steps.forEach(st => { s += st.jump; pts.push({ x: st.x, y: s, n: st.x, prime: st.prime }); });

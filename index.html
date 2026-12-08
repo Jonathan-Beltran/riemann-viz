@@ -255,15 +255,56 @@
         stays small forever. Thousands of published results begin with "assuming the Riemann Hypothesis…".
         Nobody has proved it yet.
       </p>
-      <p class="small">
-        Data: primes up to 10<sup>7</sup> computed in your browser (sieve of Eratosthenes). The first 300 zeta zeros and the
-        Z(t) curve were computed with mpmath. Built with D3.js.
-      </p>
+      <section id="data-sources" aria-labelledby="data-sources-heading">
+        <h2 id="data-sources-heading">Data and sources</h2>
+        <h3>Published prime numbers</h3>
+        <p>
+          Our main dataset comes from <a href="https://t5k.org/lists/small/millions/">Prime Pages’ first-million prime list</a>.
+          We downloaded <a href="https://t5k.org/lists/small/millions/primes1.zip">primes1.zip</a>
+          on December 6, 2026. Its <code>primes1.txt</code> file contains 1,000,000 prime numbers,
+          from 2 through 15,485,863.
+        </p>
+        <p>
+          We removed the text header and blank lines, parsed the whitespace-separated values as integers,
+          and kept every prime at or below 10,000,000. The resulting dataset contains
+          <strong>664,579 primes, from 2 through 9,999,991</strong>, in ascending order.
+          No values were rounded, interpolated, or generated to fill gaps.
+        </p>
+        <p>
+          Each stored item is one integer prime value. Its rank is its position in the list, starting at 1;
+          the rank is not stored as a separate field. These are sample records:
+        </p>
+        <table>
+          <caption>Sample entries from the published prime list</caption>
+          <thead><tr><th scope="col">Rank (position in list)</th><th scope="col">Prime value (integer)</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>2</td></tr>
+            <tr><td>2</td><td>3</td></tr>
+            <tr><td>3</td><td>5</td></tr>
+            <tr><td>4</td><td>7</td></tr>
+            <tr><td>5</td><td>11</td></tr>
+            <tr><td>664,579</td><td>9,999,991</td></tr>
+          </tbody>
+        </table>
+        <p>
+          The number grid, prime-counting staircase, approximation errors, and weighted staircase use
+          these published values. Counts, logarithmic-integral estimates, errors, and wave contributions
+          are calculated from the data and the formulas described above.
+        </p>
+        <h3>Other numerical inputs</h3>
+        <p>
+          The first 300 zeta-zero heights and the 1,601 sampled values of Z(t), from t = 0 to 80 in steps of 0.05,
+          are separate numerical inputs computed with mpmath, as identified in their source files.
+          They are not supplied by Prime Pages. The hypothetical-zero comparison is a mathematical illustration,
+          not a measurement from the prime list. Built with D3.js.
+        </p>
+      </section>
     </footer>
   </main>
 
   <div id="tooltip" class="tooltip" role="status" aria-live="polite"></div>
 
+  <script src="primes.js"></script>
   <script src="zeros.js"></script>
   <script src="zcurve.js"></script>
   <script src="main.js"></script>
