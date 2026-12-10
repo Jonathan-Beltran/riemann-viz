@@ -147,7 +147,7 @@ function layoutGrid() {
   // Count primes overall and, when squares hold blocks, per square.
   let primeCount = 0;
   const counts = B > 1 ? new Uint16Array(U + 1) : null;
-  for (let n = 2; n <= N; n++) if (!composite[n]) { primeCount++; if (counts) counts[Math.ceil(n / B)]++; }
+  for (let n = 2; n <= N; n++) if (isPrime(n)) { primeCount++; if (counts) counts[Math.ceil(n / B)]++; }
   const blockSize = k => Math.min(B, N - (k - 1) * B);
   // Shade range = 2nd to 98th percentile of the squares' prime shares. Using the full range would let the
   // first square (1 to B, unusually rich in primes) wash every other square into the same shade.
@@ -232,7 +232,7 @@ function renderGridBase() {
     const P = pack(c.prime), C = pack(c.composite);
     for (let i = 0; i < at.length; i++) {
       const n = at[i];
-      if (n) px[i] = n > 1 && !composite[n] ? P : C;
+      if (n) px[i] = n > 1 && isPrime(n) ? P : C;
     }
     if (pixelCanvas.width !== side) pixelCanvas.width = pixelCanvas.height = side;
     pixelCanvas.getContext("2d").putImageData(img, 0, 0);
