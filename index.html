@@ -299,6 +299,62 @@
           not a measurement from the prime list. Built with D3.js.
         </p>
       </section>
+      <section id="about-data-design" aria-labelledby="about-data-design-heading">
+        <h2 id="about-data-design-heading">About the data and design</h2>
+        <p>
+          This project asks how prime numbers, which can look irregular one at a time, are distributed overall
+          and how the zeros of the zeta function relate to that pattern. The visualization is intended for students
+          and readers who are curious about number theory. By connecting an Ulam spiral, prime counts, counting
+          error, and zeta zeros, it makes an abstract unsolved problem easier to explore. The examples illustrate
+          the Riemann Hypothesis, however, they do not prove it.
+        </p>
+        <p>
+          The main dataset is Prime Pages’ <a href="https://t5k.org/lists/small/millions/">first-million prime list</a>,
+          downloaded from <a href="https://t5k.org/lists/small/millions/primes1.zip">primes1.zip</a> on December 6, 2026.
+          We removed the source header and blank lines, parsed its whitespace-separated values as integers, and kept
+          primes at or below 10,000,000. The result is 664,579 sorted prime values, from 2 through 9,999,991.
+          Each record is one integer prime, with rank represented by its 1-based position in the array. Sample values
+          are 2, 3, 5, 7, and 9,999,991; the sample table and full transformation notes are in
+          <a href="#data-sources">Data and sources</a>.
+        </p>
+        <p>
+          Two separate numerical inputs were computed with mpmath: the first 300 positive imaginary parts of
+          non-trivial zeta zeros (14.134725, 21.02204, and 25.010858 are the first three), and 1,601 sampled
+          <code>[t, Z(t)]</code> pairs from t = 0 to 80 in steps of 0.05 (the first two are
+          [0, −1.4604] and [0.05, −1.4536]). These inputs are not part of the Prime Pages dataset.
+        </p>
+        <p>
+          We use the spiral because its layout makes prime clusters visible among consecutive integers. The count
+          chart uses a step line for π(x) and a smooth line for Li(x), while a separate error chart shows their
+          difference against the stated bound. The complex-plane and zeta-value views connect zero locations with
+          values along the critical line; the wave view shows how zero terms approximate a prime-power staircase.
+          Separating these views keeps distinct questions readable, with consistent colors, legends, and labeled axes.
+          Sliders change the number range, prime grouping, wave count, or hypothetical zero position.
+        </p>
+        <p>
+          The visualizations use a finite dataset and a finite number of zeros: the spiral reaches 1,000,000, the
+          prime-count data reaches 10,000,000, and the wave chart covers x from 2 to 60 with at most 300 zeros.
+          The zeta-value chart is sampled through t = 80. The error bound shown is √x ln(x)/(8π), which is
+          equivalent to the Riemann Hypothesis for x ≥ 2657; the hypothesis itself remains unproved.
+        </p>
+
+        <h2>Development process</h2>
+        <p>
+          Team members: <strong>Matthew, Jonathon, and Joshua</strong><br />
+          Canvas Group Number: <strong>2</strong><br />
+          <strong>Responsibilities:</strong><br />
+          <strong>Matthew:</strong> implemented the interactive D3 visualizations, built the chart controls and readouts, and connected the data to the charts.<br />
+          <strong>Jonathon:</strong> found the Prime Pages dataset, gathered its source information, helped implement the visualizations, and recorded the demo video.<br />
+          <strong>Joshua:</strong> wrote the project description and development-process write-up, helped implement the visualizations, and developed the explanatory text for the visualization.<br />
+          <strong>All three:</strong> came up with the project idea and collaborated on the overall design.<br />
+          Most time-consuming aspects: <strong>Designing and implementing the six connected visualizations, especially making the prime-count, error, and zero-wave views accurate and understandable together.</strong>
+        </p>
+        <p>
+          Process: we used the published prime list for prime classification and counts, kept the zero and zeta-value
+          inputs separate, and built the charts and interactions as a static D3.js page. The source data, page
+          structure, styling, and visualization logic are kept in separate files. 
+        </p>
+      </section>
     </footer>
   </main>
 
