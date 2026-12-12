@@ -170,34 +170,24 @@
       <span class="step">5</span>
       <h2>Why the zeros matter: building the staircase from waves</h2>
       <p>
-        When we graph the number of primes seen so far: it is flat, then jumps by 1 at each new prime. A smooth curve like Gauss's
-        has no corners, so it can only run through the middle of the steps. Riemann found the exact recipe for turning
-        the smooth curve into the staircase, and every ingredient comes from a zero of ζ.
+        When we graph the number of primes seen so far: it is flat, then jumps each new prime. A smooth curve like Gauss's
+        can not represent these jumps. Riemann found a way to transform the smooth curve to exactly match the staircase, via the zeroes of ζ.
       </p>
-      <p>
-        Riemann's recipe is simplest for a <em>weighted</em> staircase, so that is the one drawn below. Each prime p adds
-        a step of height ln(p) instead of 1, so bigger primes make taller steps: 2 adds about 0.69, 3 adds about 1.10,
-        and 59 adds about 4.08. Prime powers like 4, 8 and 9 add a step too, the same height as their prime
-        (4 = 2², so it adds ln(2) ≈ 0.69 again). The steps at the primes are still in the same places as before.
-      </p>
+
       <ol class="recipe">
         <li>
-          <strong>Start with a smooth curve.</strong> With the slider at 0, the blue curve runs through the middle of the
-          staircase but misses every step.
+          <strong>Start with a smooth curve.</strong> With the slider at 0, the blue curve cannot approximate the jumps.
         </li>
         <li>
-          <strong>Each zero of ζ gives you one wave.</strong> A wave is a curve that rises and falls, like the three in the
-          lower chart. The higher the zero sits on the line, the faster its wave wiggles and the smaller it is.
+          <strong>Each zero of ζ gives you one wave.</strong>
         </li>
         <li>
-          <strong>Add the waves on top of the smooth curve.</strong> Wherever the waves rise together, they push the curve
-          up into a step. Everywhere else they cancel each other out and the curve goes flat. The steps land exactly on the primes.
+          <strong>Add the waves on top of the smooth curve.</strong> When the waves rise together, they exactly match the step. Everywhere else, they cancel and the curve goes flat. The steps land exactly where the primes are.
         </li>
       </ol>
       <p>
-        With all of the zeros (there are infinitely many), the result matches the staircase <em>exactly</em>. That means the
-        error from step 3, the gap between the smooth curve and the true count, is nothing more than these waves added up.
-        So the size of the waves decides the size of the error. Step 6 shows what decides the size of the waves.
+        With an infinite amount of zeroes, the waves recreate the staircase <em>exactly</em>. That means instead of studying the unpredictable
+        behavior of prime numbers directly, we can instead study the waves.
       </p>
       <div class="card">
         <div class="controls">
@@ -206,8 +196,8 @@
           <button id="play" type="button">▶ Play</button>
         </div>
         <div class="legend">
-          <span class="key"><span class="swatch line ink"></span>Weighted prime staircase (each step is ln p tall)</span>
-          <span class="key"><span class="swatch line s1"></span>Smooth curve + waves from the zeros</span>
+          <span class="key"><span class="swatch line ink"></span>Weighted prime staircase</span>
+          <span class="key"><span class="swatch line s1"></span>Smooth curve + waves</span>
         </div>
         <div id="music" class="chart" role="img" aria-label="The prime staircase being rebuilt by adding waves from the zeta zeros"></div>
         <h3 class="sub">The first three waves on their own</h3>
@@ -229,10 +219,22 @@
       <span class="step">6</span>
       <h2>Why the line at ½ matters</h2>
       <p>
-        How tall a wave gets depends on its zero's position left to right. A zero at real part ½ makes a wave
-        about √<var>x</var> tall, so it gets <em>smaller and smaller compared with x</em>. That is the "safe zone" from step 3.
-        If even one zero sat farther right, its wave would grow faster, and the primes would be much messier
-        than we believe.
+        The error is the waves added up, so big waves mean a big error. A zero's position decides what its wave looks like:
+      </p>
+      <ul class="recipe">
+        <li><strong>Height sets the speed.</strong> Higher zeros make faster wiggles, as in step 5.</li>
+        <li>
+          <strong>Left-to-right position sets the size.</strong> A zero at real part ½ makes a wave about
+          √<var>x</var> tall. A zero at 0.75 would make one about <var>x</var><sup>0.75</sup> tall, which is much bigger.
+        </li>
+      </ul>
+      <p>
+        √<var>x</var> gets <em>smaller and smaller compared with x</em>: that is the "safe zone" from step 3. A single
+        zero farther right would make a wave that eventually outgrows all the others.
+      </p>
+      <p>
+        Zeros farther left can't help, because zeros come in mirror pairs across the line: one at 0.3 forces a partner
+        at 0.7. So the only way to keep every wave small is for every zero to sit exactly on the line.
       </p>
       <div class="card">
         <div class="controls">
@@ -341,11 +343,11 @@
 
         <h2>Development process</h2>
         <p>
-          Team members: <strong>Matthew, Jonathon, and Joshua</strong><br />
+          Team members: <strong>Matthew, Jonathan, and Joshua</strong><br />
           Canvas Group Number: <strong>2</strong><br />
           <strong>Responsibilities:</strong><br />
           <strong>Matthew:</strong> implemented the interactive D3 visualizations, built the chart controls and readouts, and connected the data to the charts.<br />
-          <strong>Jonathon:</strong> found the Prime Pages dataset, gathered its source information, helped implement the visualizations, and recorded the demo video.<br />
+          <strong>Jonathan:</strong> found the Prime Pages dataset, gathered its source information, helped implement the visualizations, and recorded the demo video.<br />
           <strong>Joshua:</strong> wrote the project description and development-process write-up, helped implement the visualizations, and developed the explanatory text for the visualization.<br />
           <strong>All three:</strong> came up with the project idea and collaborated on the overall design.<br />
           Most time-consuming aspects: <strong>Designing and implementing the six connected visualizations, especially making the prime-count, error, and zero-wave views accurate and understandable together.</strong>
