@@ -170,9 +170,15 @@
       <span class="step">5</span>
       <h2>Why the zeros matter: building the staircase from waves</h2>
       <p>
-        The prime staircase has sharp corners: it is flat, then jumps up at each prime. A smooth curve like Gauss's
+        When we graph the number of primes seen so far: it is flat, then jumps by 1 at each new prime. A smooth curve like Gauss's
         has no corners, so it can only run through the middle of the steps. Riemann found the exact recipe for turning
         the smooth curve into the staircase, and every ingredient comes from a zero of ζ.
+      </p>
+      <p>
+        Riemann's recipe is simplest for a <em>weighted</em> staircase, so that is the one drawn below. Each prime p adds
+        a step of height ln(p) instead of 1, so bigger primes make taller steps: 2 adds about 0.69, 3 adds about 1.10,
+        and 59 adds about 4.08. Prime powers like 4, 8 and 9 add a step too, the same height as their prime
+        (4 = 2², so it adds ln(2) ≈ 0.69 again). The steps at the primes are still in the same places as before.
       </p>
       <ol class="recipe">
         <li>
@@ -193,11 +199,6 @@
         error from step 3, the gap between the smooth curve and the true count, is nothing more than these waves added up.
         So the size of the waves decides the size of the error. Step 6 shows what decides the size of the waves.
       </p>
-      <p class="small">
-        One detail: in this chart each prime p adds a step of height ln(p) instead of 1, so bigger primes make taller steps,
-        and prime powers like 4, 8 and 9 add small steps too. This version makes Riemann's formula as simple as possible.
-        The steps are still in the same places.
-      </p>
       <div class="card">
         <div class="controls">
           <label for="nzeros">Number of zeros (waves) added: <output id="nzeros-out" class="num">0</output></label>
@@ -205,7 +206,7 @@
           <button id="play" type="button">▶ Play</button>
         </div>
         <div class="legend">
-          <span class="key"><span class="swatch line ink"></span>True prime staircase</span>
+          <span class="key"><span class="swatch line ink"></span>Weighted prime staircase (each step is ln p tall)</span>
           <span class="key"><span class="swatch line s1"></span>Smooth curve + waves from the zeros</span>
         </div>
         <div id="music" class="chart" role="img" aria-label="The prime staircase being rebuilt by adding waves from the zeta zeros"></div>

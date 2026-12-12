@@ -537,13 +537,13 @@ const psiSteps = (() => {
   for (const prime of primes) {
     if (prime > XM[1]) break;
     for (let power = prime; power <= XM[1]; power *= prime) {
-      steps.push({ x: power, jump: Math.log(prime), prime: power === prime });
+      steps.push({ x: power, jump: Math.log(prime), prime: power === prime, base: prime });
     }
   }
   steps.sort((a, b) => a.x - b.x);
   let s = 0;
   const pts = [{ x: XM[0] - 1e-9, y: 0 }];
-  steps.forEach(st => { s += st.jump; pts.push({ x: st.x, y: s, n: st.x, prime: st.prime }); });
+  steps.forEach(st => { s += st.jump; pts.push({ x: st.x, y: s, n: st.x, prime: st.prime, base: st.base, jump: st.jump }); });
   pts.push({ x: XM[1], y: s });
   return pts;
 })();
@@ -578,11 +578,20 @@ function drawMusicFrame() {
       for (let k = 0; k < N; k++) a += wave(ZETA_ZEROS[k], xv);
       const actual = psiSteps.filter(p => p.x <= xv).pop().y;
       const n = Math.round(xv);
+      const st = psiSteps.find(p => p.n === n);
+      let stepNote = "";
+      if (st) {
+        const jump = d3.format(".2f")(st.jump);
+        const k = Math.round(Math.log(n) / Math.log(st.base));
+        stepNote = st.prime
+          ? `<div class="tt-row">${n} is prime: the staircase steps up by ln(${n}) ≈ ${jump} here.</div>`
+          : `<div class="tt-row">${n} = ${st.base}<sup>${k}</sup> is a power of the prime ${st.base}: the staircase steps up by ln(${st.base}) ≈ ${jump} here.</div>`;
+      }
       cross.attr("x1", x(xv)).attr("x2", x(xv)).style("opacity", 1);
       showTip(event, `<div class="tt-title">x = ${d3.format(".1f")(xv)}</div>` +
-        row("text-primary", "True staircase", d3.format(".2f")(actual)) +
+        row("text-primary", "Weighted staircase", d3.format(".2f")(actual)) +
         row("series-1", `Rebuilt from ${N} zeros`, d3.format(".2f")(a)) +
-        (isPrime(n) && Math.abs(xv - n) < 0.6 ? `<div class="tt-row">${n} is prime: the staircase steps up here.</div>` : ""));
+        stepNote);
     })
     .on("mouseleave", () => { cross.style("opacity", 0); hideTip(); });
   updateMusic();
